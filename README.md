@@ -8,7 +8,7 @@
 
 Public leaderboards rank models on someone else's tasks. When you have to pick a model for your own job (pulling fields out of documents, classifying tickets, answering from a fixed context), what matters is how each model does on examples that look like your data, how long it takes, and what it costs at your volume.
 
-This tool is for that decision. You write 10 to a few hundred cases that represent your task, list the models you are considering with the prices you actually pay, and get a table you can compare side by side. Repeats show how much a model's answers vary between runs, and the per-case breakdown shows exactly where models disagree, which is usually where the interesting failures are.
+This tool helps you make that decision. You write 10 to a few hundred cases that represent your task, list the models you are considering with the prices you actually pay, and get a table you can compare side by side. Repeats show how much a model's answers vary between runs, and the per-case breakdown shows exactly where models disagree, which is usually where the interesting failures are.
 
 ## Quick start (no API keys needed)
 
@@ -50,7 +50,7 @@ Three providers are built in:
 
 1. Copy `.env.example` to `.env`, fill in the keys you need, and load it into your shell: `set -a; source .env; set +a`. `evalh` reads keys from environment variables and never reads `.env` itself.
 2. Add the models to your task (or to a separate `models_file`). The example's `models.yaml` has commented-out entries to start from.
-3. Fill in the prices. **evalh ships no prices.** Look up the current price per 1M input and output tokens for each model and put them in `price_in_per_mtok` and `price_out_per_mtok`. For a local model, use 0 or your own estimate of hardware cost.
+3. Fill in the prices, because evalh ships with none. Look up the current price per 1M input and output tokens for each model and put them in `price_in_per_mtok` and `price_out_per_mtok`. For a local model, use 0 or your own estimate of hardware cost.
 
 ```yaml
 models:
@@ -155,7 +155,7 @@ Every scorer returns a score from 0 to 1, a pass flag and details. A call's scor
 | `field_match` | Parsed JSON fields equal the fields of the `expected` object. Score is the fraction that match | `fields` (default: all keys of `expected`, dotted paths allowed), `case_sensitive` (false), `numeric_tolerance` (0), `coerce_numbers` (true: `"$1,250.00"` equals `1250`), `extract`, `pass_threshold` (1.0) |
 | `llm_judge` | A judge model's 1 to 5 score is at least `pass_threshold`. Score is `(s - 1) / 4` | `judge` (a model id from `models` or `judge_models`), `rubric`, `pass_threshold` (4), `include_expected` (true), `prompt_template`, `system_prompt` |
 
-The judge must reply with `{"score": <1-5>, "reason": "..."}`. Code fences around it are fine. A reply that is not JSON, has no score, or has a score that is fractional or outside 1 to 5 becomes a failed score with `judge_parse_error` and the raw reply in the details. It does not stop the run. Judge calls go through the same cache, retries and concurrency limits, and their cost is reported separately.
+The judge must reply with `{"score": <1-5>, "reason": "..."}`. Code fences around it are fine. A reply that is not JSON, has no score, or has a score that is fractional or outside 1 to 5 becomes a failed score with `judge_parse_error` and the raw reply in the details, and the run carries on. Judge calls go through the same cache, retries and concurrency limits, and their cost is reported separately.
 
 ```yaml
 judge_models:
@@ -195,7 +195,7 @@ Caveats:
 
 Every successful response is stored under `.evalh_cache/` (or `--cache-dir`, or `$EVALH_CACHE_DIR`). The key is a SHA-256 hash of the provider, model, base URL, params, messages and repeat index. The repeat index is part of the key so `repeats: 3` makes three real calls the first time and then reuses them.
 
-Re-running the same task with the same models and prompts makes no new API calls. Change the prompt, a param or a case and only the affected calls run again. Errors are never cached, so a re-run retries only what failed. Use `--no-cache` to skip the cache entirely (no reads, no writes). Delete the directory to clear it.
+Re-running the same task with the same models and prompts makes no new API calls. Change the prompt, a param or a case and only the affected calls run again. Errors are never cached, so a re-run retries only what failed. Use `--no-cache` to skip the cache entirely (no reads, no writes), and delete the directory to clear it.
 
 The cache stores model outputs as plain JSON. Do not commit it if your cases contain private data. It is in `.gitignore` by default.
 
@@ -208,7 +208,7 @@ The report below was generated with the fake provider from `examples/extract_inv
 | `fake-careful` | fake/fake-careful-v1 | 30 | 0.988 | 93% | 597 ms | 859 ms | $0.006754 | $0.000225 | 0 |
 | `fake-quick` | fake/fake-quick-v1 | 30 | 0.850 | 63% | 187 ms | 236 ms | $0.000761 | $0.000025 | 0 |
 
-Part of the per-case breakdown, where each cell is the mean score with passes/runs:
+Here is part of the per-case breakdown, where each cell is the mean score with passes/runs:
 
 | Case | `fake-careful` | `fake-quick` | Why |
 |---|---|---|---|
@@ -220,12 +220,12 @@ The full report also has a per-scorer table, a list of failed calls, and a sampl
 
 ## Limitations
 
-- Text in, text out. No images, tools or function calling, and no streaming.
+- It handles text in and text out only: no images, no tools or function calling, and no streaming.
 - One system prompt and one user turn per case. Multi-turn conversations are not supported.
 - Token estimates without provider usage are rough, and costs are only as accurate as the prices you enter.
 - Retries cover 408, 429, 5xx, timeouts and connection errors. There is no client-side rate limiter beyond the concurrency limit.
 - `llm_judge` scores are only as reliable as the judge model and rubric. Read a sample of judge reasons before trusting them, and avoid using a model as the judge of its own outputs.
-- No significance testing. With few cases, a difference of one or two cases between models may be noise. Use repeats and more cases before drawing conclusions.
+- There is no significance testing. With few cases, a difference of one or two cases between models may be noise. Use repeats and more cases before drawing conclusions.
 - The Anthropic adapter is tested against a stand-in client, not the live API.
 
 ## Running tests
